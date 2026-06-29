@@ -1,4 +1,4 @@
-import { auth, db, storage, isFirebaseConfigured } from "./firebase";
+import { auth, db, isFirebaseConfigured } from "./firebase";
 import {
   collection,
   getDocs,
@@ -15,7 +15,6 @@ import {
   onAuthStateChanged,
   User
 } from "firebase/auth";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 export interface Product {
   id: string;
@@ -177,8 +176,16 @@ export async function fetchProductById(id: string): Promise<Product | null> {
   return product || null;
 }
 
+const cloudinaryCloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+const cloudinaryUploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+
+const isCloudinaryConfigured = !!(
+  cloudinaryCloudName && cloudinaryCloudName !== "YOUR_CLOUDINARY_CLOUD_NAME" &&
+  cloudinaryUploadPreset && cloudinaryUploadPreset !== "YOUR_CLOUDINARY_UPLOAD_PRESET"
+);
+
 /**
- * Add a new product to the database (Firestore + Storage or local Base64 mock)
+ * Add a new product to the database (Firestore + Cloudinary or local Base64 mock)
  */
 export async function addProduct(
   productData: Omit<Product, "id" | "images" | "createdAt">,
@@ -188,15 +195,32 @@ export async function addProduct(
   const uploadedUrls: string[] = [];
   const createdAtStr = new Date().toISOString();
 
-  if (isFirebaseConfigured && db && storage) {
+  if (isFirebaseConfigured && db && isCloudinaryConfigured) {
     try {
-      // 1. Upload files to Storage
+      // 1. Upload files to Cloudinary via POST request
       for (let i = 0; i < images.length; i++) {
         const file = images[i];
-        const storageRef = ref(storage, `products/${newId}/${file.name}`);
-        const snapshot = await uploadBytes(storageRef, file);
-        const downloadUrl = await getDownloadURL(snapshot.ref);
-        uploadedUrls.push(downloadUrl);
+        
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("upload_preset", cloudinaryUploadPreset!);
+        formData.append("folder", "mounika_boutique");
+
+        const response = await fetch(
+          `https://api.cloudinary.com/v1_1/${cloudinaryCloudName}/image/upload`,
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
+
+        if (!response.ok) {
+          const errData = await response.json();
+          throw new Error(errData.error?.message || "Cloudinary upload failed");
+        }
+
+        const resData = await response.json();
+        uploadedUrls.push(resData.secure_url);
       }
 
       // If no images uploaded but strings are provided somehow, or as absolute fallbacks
@@ -218,7 +242,7 @@ export async function addProduct(
         createdAt: createdAtStr
       };
     } catch (error) {
-      console.error("Firestore product addition failed, running mock insert fallback:", error);
+      console.error("Cloudinary + Firestore product addition failed, running mock insert fallback:", error);
     }
   }
 

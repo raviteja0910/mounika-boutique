@@ -1,7 +1,6 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -22,14 +21,12 @@ const isFirebaseConfigured = !!(
 let app;
 let auth: ReturnType<typeof getAuth> | null = null;
 let db: ReturnType<typeof getFirestore> | null = null;
-let storage: ReturnType<typeof getStorage> | null = null;
 
 if (isFirebaseConfigured) {
   try {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
     db = getFirestore(app);
-    storage = getStorage(app);
     console.log("Firebase initialized successfully in live mode.");
   } catch (error) {
     console.error("Firebase initialization failed, falling back to mock mode:", error);
@@ -40,5 +37,5 @@ if (isFirebaseConfigured) {
   );
 }
 
-export { auth, db, storage, isFirebaseConfigured };
+export { auth, db, isFirebaseConfigured };
 export default app;
